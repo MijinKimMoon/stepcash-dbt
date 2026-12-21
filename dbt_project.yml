@@ -1,0 +1,37 @@
+name: stepcash
+version: "1.0.0"
+config-version: 2
+profile: stepcash
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+vars:
+  analysis_start: '2026-07-06'   # 분석 기간 시작(월)
+  analysis_end: '2026-10-04'     # 분석 기간 끝(일)
+  usd_krw: 1380            # README 가정 환율
+  daily_walk_cap: 100      # 하루 최대 걷기 적립 캐시
+  shared_device_threshold: 6  # 한 기기에 이 수 이상의 계정이 묶이면 공유 기기로 표시 (분석 R1)
+  min_age: 14                 # 이 범위 밖 출생연도는 입력 오류로 보고 null
+  max_age: 100
+  reference_year: 2026
+  # 어뷰징 탐지 룰 R4 '잦고 규칙적' (분석 M3에서 채택)
+  r4_min_daily_syncs: 12      # 하루 평균 걸음 동기화 횟수 이상
+  r4_max_minute_sd: 3         # 동기화 시각의 '분' 표준편차(일별)의 평균 미만
+  abuse_period_start: '2026-08-10'  # 어뷰징 유입 시작. 이전 가입자는 오탐으로 판정 (분석 M3 평가 기준)
+
+models:
+  stepcash:
+    staging:
+      +materialized: table
+      +schema: staging
+    intermediate:
+      +materialized: table
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: marts
+
+flags:
+  send_anonymous_usage_stats: false

@@ -1,0 +1,7 @@
+stepcash:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: stepcash.duckdb
+      threads: 2

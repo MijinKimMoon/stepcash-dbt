@@ -1,0 +1,70 @@
+version: 2
+
+# staging 테스트는 severity: error(기본값).
+# 원본(source)에서 warn으로 잡힌 문제가 staging에서 정리됐는지 보증한다.
+models:
+  - name: stg_users
+    description: 가입자 1명당 1행. 중복 제거, 채널 표기 통일, 출생연도 이상값 null 처리, 테스트 계정 표시.
+    columns:
+      - name: user_id
+        tests: [unique, not_null]
+      - name: channel
+        description: organic / paid_social / referral / reward_network / internal 5개 값으로 통일
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['organic', 'paid_social', 'referral', 'reward_network', 'internal']
+      - name: os
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['android', 'ios']
+      - name: is_test_user
+        description: test_ 계정 또는 internal 채널. 모든 KPI에서 제외한다.
+
+  - name: stg_events
+    description: 이벤트 1건당 1행. 완전 중복 제거, 앱 버전 통일, 2.1.x의 UTC 기록을 KST로 보정, JSON 속성 추출.
+    columns:
+      - name: event_id
+        tests: [unique, not_null]
+      - name: event_ts_kst
+        description: KST 기준 이벤트 시각. 2.1.x는 event_ts_raw + 9시간.
+        tests: [not_null]
+      - name: app_version
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['2.1.0', '2.2.0', '2.3.0', '2.3.1']
+      - name: daily_steps
+        description: 음수나 10만 보 초과는 기기 오류로 보고 null 처리
+
+  - name: stg_reward_ledger
+    description: 지급 원장 1건당 1행. 리워드 비용의 기준(Source of Truth).
+    columns:
+      - name: ledger_id
+        tests: [unique, not_null]
+      - name: status
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['paid', 'reversed']
+      - name: net_amount
+        description: paid면 amount, reversed(회수)면 0
+
+  - name: stg_ad_network_daily
+    description: 일자 × 지면 × 네트워크 1행. 중복 리포트 제거, 매출을 KRW로 통일(1 USD = 1,380 KRW).
+    tests:
+      - unique_combination:
+          arguments:
+            columns: ['report_date', 'placement', 'network']
+    columns:
+      - name: revenue_krw
+        tests: [not_null]
+
+  - name: stg_experiment_assignments
+    description: 실험 × 유저 1행. 재배정된 유저는 첫 배정만 남기고 was_reassigned로 표시.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: ['experiment_id', 'user_id']

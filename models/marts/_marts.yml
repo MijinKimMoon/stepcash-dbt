@@ -1,0 +1,87 @@
+version: 2
+
+models:
+  - name: dim_users
+    description: |
+      유저 Dimension. grain: user_id.
+      가입 속성(채널·OS·연령대·성별), 가입 코호트(signup_week), 어뷰징 의심 신호, 온보딩 실험 배정을 담는다.
+    columns:
+      - name: user_id
+        tests: [unique, not_null]
+      - name: signup_week
+        description: 가입 주차(월요일 시작, KST). 코호트 리텐션의 기준.
+        tests: [not_null]
+      - name: is_abuse_suspect
+        description: "어뷰징 룰 R4로 판정한 계정 (2,306개). KPI 왜곡 비교에 쓴다."
+        tests: [not_null]
+      - name: is_onboarding_exp_analyzable
+        description: "온보딩 실험 분석 대상(ITT). 배정됨 + 이중 배정·테스트 계정·어뷰징 의심 아님"
+        tests: [not_null]
+      - name: onboarding_exp_variant
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['control', 'treatment']
+
+  - name: fct_rewards
+    description: "리워드 지급 Fact. grain: ledger_id. 리워드 비용은 이 테이블의 net_amount로만 계산한다."
+    columns:
+      - name: ledger_id
+        tests: [unique, not_null]
+      - name: user_id
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_users')
+                field: user_id
+      - name: net_amount
+        description: 실제 비용(KRW). 회수된 지급은 0.
+
+  - name: fct_ad_daily
+    description: "광고 성과 Fact. grain: report_date × placement × network. 매출은 KRW, IVT 제외 정산액."
+    tests:
+      - unique_combination:
+          arguments:
+            columns: ['report_date', 'placement', 'network']
+    columns:
+      - name: ecpm_krw
+        description: 유효 노출(IVT 제외) 1,000회당 매출
+
+  - name: fct_user_daily
+    description: "유저 일별 활동 Fact. grain: user_id × activity_date(KST). 분석 기간 안만."
+    tests:
+      - unique_combination:
+          arguments:
+            columns: ['user_id', 'activity_date']
+    columns:
+      - name: user_id
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_users')
+                field: user_id
+      - name: days_since_signup
+        description: 가입일로부터 경과 일수. 리텐션 계산에 쓴다.
+
+  - name: kpi_weekly
+    description: |
+      주차별 핵심 KPI 6종. grain: week_start × user_scope. 주는 월요일 시작(KST).
+      1. new_signups: 그 주 가입자 수 (테스트 계정 제외)
+      2. avg_dau: 하루에 app_open 또는 step_sync가 1건 이상인 유저 수의 주 평균
+      3. reward_cost_krw: 서버 원장의 실제 지급(paid) 캐시 합계, 1캐시 = 1원
+      4. ad_revenue_krw: 광고 네트워크 정산 매출 합계 (USD는 1,380원 환산)
+      5. ad_revenue_to_reward_cost: 광고 매출 ÷ 리워드 비용. 1 미만이면 적자
+      6. reward_cost_per_dau: 리워드 비용 ÷ 평균 DAU ÷ 7
+      보조 지표: ad_revenue_per_dau, d7_retention, d30_retention
+    tests:
+      - unique_combination:
+          arguments:
+            columns: ['week_start', 'user_scope']
+    columns:
+      - name: user_scope
+        description: "all_users(테스트 계정만 제외) / exclude_abuse_suspects(어뷰징 계정까지 제외)"
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['all_users', 'exclude_abuse_suspects']

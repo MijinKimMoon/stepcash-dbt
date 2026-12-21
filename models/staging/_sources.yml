@@ -1,0 +1,77 @@
+version: 2
+
+# 원본 CSV를 문자열 그대로 읽는다. 타입 변환은 staging에서 한다.
+# 원본 테스트는 severity: warn → 실패해도 파이프라인은 멈추지 않고, 원본에 어떤 문제가 있는지 기록만 남긴다.
+sources:
+  - name: raw
+    description: 스텝캐시(가상) 원천 데이터. AI가 만든 가상 데이터이며 실제 서비스 데이터가 아님.
+    tables:
+      - name: users
+        description: 가입자 정보 (서버 기록, signup_at은 KST)
+        meta:
+          external_location: "read_csv('data/users.csv', all_varchar=true)"
+        columns:
+          - name: user_id
+            tests:
+              - unique: {config: {severity: warn}}
+              - not_null: {config: {severity: warn}}
+          - name: channel
+            tests:
+              - accepted_values:
+                  arguments:
+                    values: ['organic', 'paid_social', 'referral', 'reward_network', 'internal']
+                  config: {severity: warn}
+
+      - name: events
+        description: 앱 행동 로그 (클라이언트 기록). 기간별 5개 파일을 하나로 읽는다.
+        meta:
+          external_location: "read_csv('data/events_*.csv', all_varchar=true)"
+        columns:
+          - name: event_id
+            tests:
+              - unique: {config: {severity: warn}}
+          - name: user_id
+            tests:
+              - not_null: {config: {severity: warn}}
+          - name: app_version
+            tests:
+              - accepted_values:
+                  arguments:
+                    values: ['2.1.0', '2.2.0', '2.3.0', '2.3.1']
+                  config: {severity: warn}
+
+      - name: reward_ledger
+        description: 리워드 지급 원장 (서버 기록, 비용 집계의 기준). claimed_at은 UTC.
+        meta:
+          external_location: "read_csv('data/reward_ledger.csv', all_varchar=true)"
+        columns:
+          - name: ledger_id
+            tests:
+              - unique: {config: {severity: warn}}
+              - not_null: {config: {severity: warn}}
+
+      - name: ad_network_daily
+        description: 광고 네트워크 일별 리포트. 네트워크마다 정산 통화가 다르다.
+        meta:
+          external_location: "read_csv('data/ad_network_daily.csv', all_varchar=true)"
+        tests:
+          - unique_combination:
+              arguments:
+                columns: ['report_date', 'placement', 'network']
+              config: {severity: warn}
+        columns:
+          - name: currency
+            tests:
+              - accepted_values:
+                  arguments:
+                    values: ['KRW']
+                  config: {severity: warn}
+
+      - name: experiment_assignments
+        description: 실험 배정 기록
+        meta:
+          external_location: "read_csv('data/experiment_assignments.csv', all_varchar=true)"
+        columns:
+          - name: user_id
+            tests:
+              - unique: {config: {severity: warn}}

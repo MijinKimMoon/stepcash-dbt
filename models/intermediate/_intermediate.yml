@@ -1,0 +1,50 @@
+version: 2
+
+models:
+  - name: int_reward_claims
+    description: 앱의 캐시 받기 요청 1건당 1행 (재전송 로그는 stg_events에서 제거됨)
+    columns:
+      - name: claim_id
+        tests: [unique, not_null]
+
+  - name: int_reward_reconciliation
+    description: 앱 로그(reward_claim) ↔ 서버 원장(walk·lotto) 대사 결과. claim_id 1건당 1행.
+    columns:
+      - name: claim_id
+        tests: [unique, not_null]
+      - name: match_status
+        description: matched(양쪽 다 있음) / log_only(서버 지급 없음) / ledger_only(앱 로그 없음)
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['matched', 'log_only', 'ledger_only']
+      - name: is_clock_skewed
+        description: 앱 로그 시각과 서버 시각이 1시간 넘게 차이 남 → 기기 시계 오류
+
+  - name: int_user_daily_activity
+    description: 유저 × KST 일자 1행
+    tests:
+      - unique_combination:
+          arguments:
+            columns: ['user_id', 'activity_date']
+
+  - name: int_user_flags
+    description: "유저별 어뷰징 판정. 비교한 룰(R1·R3·R4)을 모두 컬럼으로 남기고 R4로 최종 판정."
+    columns:
+      - name: user_id
+        tests: [unique, not_null]
+      - name: avg_daily_syncs
+        description: 하루 평균 걸음 동기화 횟수
+      - name: avg_sync_minute_sd
+        description: "일별 동기화 시각의 '분'(0~59) 표준편차를 날짜별로 평균. 작을수록 매번 같은 분에 동기화"
+      - name: avg_sync_minute_circular_sd
+        description: "참고용. 분을 원(0~60)으로 본 원형 표준편차의 날짜 평균. :59와 :01을 2분 차이로 계산 (판정에는 미사용)"
+      - name: is_shared_device
+        description: "R1. 기기 1대에 계정 6개 이상"
+      - name: is_frequent_sync
+        description: "R3. 하루 평균 동기화 12회 이상"
+      - name: is_r4_flagged
+        description: "R4. R3 + 동기화 분 표준편차 평균 3분 미만"
+      - name: is_abuse_suspect
+        description: "최종 판정. R4이면서 어뷰징 유입 시작(8/10) 이후 가입"
+        tests: [not_null]
