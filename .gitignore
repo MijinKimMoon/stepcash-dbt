@@ -1,0 +1,10 @@
+# dbt 산출물
+target/
+dbt_packages/
+logs/
+*.duckdb
+*.duckdb.wal
+
+# 원천 데이터는 용량이 커서 저장소에 올리지 않는다 (README의 데이터 준비 참고)
+data/*.csv
+.user.yml
